@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FIDO2 Key</string>
+    <string name="nfc_service">FIDO2 security key</string>
+</resources>
