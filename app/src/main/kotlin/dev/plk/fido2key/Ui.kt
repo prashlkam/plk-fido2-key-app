@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.plk.fido2key.core.ctap.PendingRequest
 import dev.plk.fido2key.core.key.KeyVault
+import dev.plk.fido2key.core.transport.HybridState
 import java.text.DateFormat
 import java.util.Date
 
@@ -161,6 +162,11 @@ private fun Authenticate(app: App, actions: MainActivity, key: KeyState) {
     if (key !is KeyState.Ready) return KeyStatus(key)
     last?.let { Notice("Last request", it) }
 
+    Text("QR code", style = MaterialTheme.typography.titleLarge)
+    QrSection(app, actions)
+
+    HorizontalDivider()
+
     Text("Bluetooth", style = MaterialTheme.typography.titleLarge)
     when (val s = bluetooth) {
         is BluetoothState.Connected -> { KeepScreenOn(); Text("Connected to ${s.name}. Requests appear here for you to approve.") }
@@ -182,6 +188,28 @@ private fun Authenticate(app: App, actions: MainActivity, key: KeyState) {
             },
         )
         BigButton("Authenticate", nfc == NfcStatus.ON) { actions.approveForNfc() }
+    }
+}
+
+@Composable
+private fun QrSection(app: App, actions: MainActivity) {
+    val state by app.qr.state.collectAsStateWithLifecycle()
+    val step = when (val s = state) {
+        HybridState.Connecting -> "Connecting over the internet…"
+        HybridState.FindingComputer -> "Waiting for the computer to notice this phone. Keep it close."
+        HybridState.Connected -> "Connected to the computer. Its request appears here for you to approve."
+        is HybridState.Failed -> { Notice("QR sign-in stopped", s.reason, warning = true); null }
+        HybridState.Done, null -> null
+    }
+    if (step == null) {
+        Text("On the computer, choose to use a phone or another device, then scan the code it shows. Both need internet and Bluetooth, but no pairing.")
+        BigButton("Scan QR code") { actions.scanQr() }
+    } else {
+        KeepScreenOn()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(24.dp)); Spacer(Modifier.width(12.dp)); Text(step)
+        }
+        OutlinedButton({ app.qr.stop() }) { Text("Cancel QR sign-in") }
     }
 }
 

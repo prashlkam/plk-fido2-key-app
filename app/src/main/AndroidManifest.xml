@@ -37,6 +37,9 @@
             </intent-filter>
         </activity>
 
+        <!-- Lets Google Play services fetch its QR scanner early instead of on first use. -->
+        <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />
+
         <service
             android:name=".NfcCardService"
             android:exported="true"

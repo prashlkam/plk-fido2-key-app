@@ -18,8 +18,8 @@ android {
         applicationId = "dev.plk.fido2key"
         minSdk = 31
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
         // Application (client) ID of the Microsoft app registration; see docs/SETUP.md.
         buildConfigField("String", "ONEDRIVE_CLIENT_ID", "\"${local.getProperty("onedrive.clientId", "")}\"")
     }
@@ -57,6 +57,7 @@ dependencies {
     implementation(libs.lifecycle.compose)
     implementation(libs.coroutines.android)
     implementation(libs.play.auth)
+    implementation(libs.code.scanner)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)

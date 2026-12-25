@@ -7,14 +7,22 @@ import org.bouncycastle.math.ec.FixedPointCombMultiplier
 import java.math.BigInteger
 import java.security.AlgorithmParameters
 import java.security.KeyFactory
+import java.security.KeyPair
+import java.security.KeyPairGenerator
 import java.security.MessageDigest
+import java.security.PrivateKey
+import java.security.PublicKey
 import java.security.SecureRandom
 import java.security.Signature
+import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
 import java.security.spec.ECParameterSpec
+import java.security.spec.ECPoint
 import java.security.spec.ECPrivateKeySpec
+import java.security.spec.ECPublicKeySpec
 import java.text.Normalizer
 import javax.crypto.Cipher
+import javax.crypto.KeyAgreement
 import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -97,10 +105,32 @@ internal object Crypto {
         return p.affineXCoord.encoded to p.affineYCoord.encoded
     }
 
+    private val p256: ECParameterSpec by lazy {
+        AlgorithmParameters.getInstance("EC").apply { init(ECGenParameterSpec("secp256r1")) }.getParameterSpec(ECParameterSpec::class.java)
+    }
+
+    fun ephemeralKey(): KeyPair = KeyPairGenerator.getInstance("EC").run { initialize(p256, random); generateKeyPair() }
+
+    /** Uncompressed X9.62, 65 bytes. */
+    fun encodePoint(key: PublicKey): ByteArray =
+        (key as ECPublicKey).w.let { curve.curve.createPoint(it.affineX, it.affineY).getEncoded(false) }
+
+    /** Accepts both X9.62 forms and rejects anything that isn't a point on the curve. */
+    fun decodePoint(bytes: ByteArray): PublicKey {
+        require(bytes.size == 33 || bytes.size == 65) { "Not a P-256 point" }
+        val p = curve.curve.decodePoint(bytes).normalize()
+        val w = ECPoint(p.affineXCoord.toBigInteger(), p.affineYCoord.toBigInteger())
+        return KeyFactory.getInstance("EC").generatePublic(ECPublicKeySpec(w, p256))
+    }
+
+    fun ecdh(mine: PrivateKey, theirs: PublicKey): ByteArray =
+        KeyAgreement.getInstance("ECDH").run { init(mine); doPhase(theirs, true); generateSecret() }
+
+    fun hmac(key: ByteArray, data: ByteArray): ByteArray =
+        Mac.getInstance("HmacSHA256").run { init(SecretKeySpec(key, "HmacSHA256")); doFinal(data) }
+
     fun sign(scalar: BigInteger, vararg data: ByteArray): ByteArray {
-        val spec = AlgorithmParameters.getInstance("EC")
-            .apply { init(ECGenParameterSpec("secp256r1")) }.getParameterSpec(ECParameterSpec::class.java)
-        val key = KeyFactory.getInstance("EC").generatePrivate(ECPrivateKeySpec(scalar, spec))
+        val key = KeyFactory.getInstance("EC").generatePrivate(ECPrivateKeySpec(scalar, p256))
         return Signature.getInstance("SHA256withECDSA").run { initSign(key); data.forEach(::update); sign() }
     }
 }

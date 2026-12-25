@@ -1,0 +1,157 @@
+diff --git a/webauthn-authenticator-rs/src/cable/btle.rs b/webauthn-authenticator-rs/src/cable/btle.rs
+index 151d2ea..ca00060 100644
+--- a/webauthn-authenticator-rs/src/cable/btle.rs
++++ b/webauthn-authenticator-rs/src/cable/btle.rs
+@@ -16,29 +16,10 @@
+ use crate::stubs::*;
+ 
+ use async_trait::async_trait;
+-use btleplug::{
+-    api::{bleuuid::uuid_from_u16, Central, CentralEvent, Manager as _, ScanFilter},
+-    platform::Manager,
+-};
+-
+-#[cfg(feature = "cable")]
+-use futures::StreamExt;
+ use tokio::sync::mpsc;
+-use uuid::Uuid;
+ 
+ use crate::error::WebauthnCError;
+ 
+-/// Service Data UUID for caBLE assigned to Google (0xfde2).
+-///
+-/// This is transmitted by iOS 16 devices, and older versions of Chromium.
+-///
+-/// Prefer transmitting [FIDO_CABLE_SERVICE_U16].
+-///
+-/// Reference: [Bluetooth Assigned Numbers][], Section 3.11 (Member Services)
+-///
+-/// [Bluetooth Assigned Numbers]: https://www.bluetooth.com/specifications/assigned-numbers/
+-const GOOGLE_CABLE_SERVICE: Uuid = uuid_from_u16(0xfde2);
+-
+ /// 16-bit Service Data UUID for caBLE assigned to FIDO2 (0xfff9).
+ ///
+ /// This is used by newer versions of Chromium, and detectable by all (even
+@@ -49,13 +30,6 @@ const GOOGLE_CABLE_SERVICE: Uuid = uuid_from_u16(0xfde2);
+ /// [Bluetooth Assigned Numbers]: https://www.bluetooth.com/specifications/assigned-numbers/
+ pub(super) const FIDO_CABLE_SERVICE_U16: u16 = 0xfff9;
+ 
+-/// Service Data UUID for caBLE assigned to FIDO2 (0xfff9).
+-///
+-/// Reference: [Bluetooth Assigned Numbers][], Section 3.10 (SDO Services)
+-///
+-/// [Bluetooth Assigned Numbers]: https://www.bluetooth.com/specifications/assigned-numbers/
+-const FIDO_CABLE_SERVICE: Uuid = uuid_from_u16(FIDO_CABLE_SERVICE_U16);
+-
+ /// Bluetooth Low Energy advertiser trait.
+ ///
+ /// A caBLE authenticator needs to be able to send arbitrary service data
+@@ -81,92 +55,32 @@ pub trait Advertiser {
+     async fn stop_advertising(&mut self) -> Result<(), WebauthnCError>;
+ }
+ 
+-/// Bluetooth Low Energy service data advertisement scanner.
+-pub struct Scanner {
+-    manager: Manager,
+-}
++/// Stands in for the Bluetooth radio: broadcasts arrive as UDP packets on the local machine.
++pub struct Scanner {}
+ 
+ impl Scanner {
+-    /// Creates a new instance of the Bluetooth Low Energy scanner.
+     pub async fn new() -> Result<Self, WebauthnCError> {
+-        Ok(Scanner {
+-            manager: Manager::new().await?,
+-        })
++        Ok(Scanner {})
+     }
+ 
+-    /// Gets a [ScanFilter] that matches FIDO and Google caBLE service data
+-    /// advertisements.
+-    fn get_scan_filter() -> ScanFilter {
+-        // Linux: Bluez filters by "service class UUIDs" list (type 0x03). If a device only sends
+-        // "service data" events (type 0x16), Bluez ignores it, so Android works but iOS doesn't.
+-        // Bluez will also give us events for other applications (by design), so there's no reason
+-        // to set a filter.
+-        //
+-        // Windows: filters are broken on Windows 11. On Windows 11, you should use the Windows
+-        // Hello WebAuthn API (`win10` module), because it supports caBLE too.
+-        #[cfg(any(target_os = "linux", target_os = "windows"))]
+-        return Default::default();
+-
+-        // macOS has stricter privacy controls, so we need to set filters there.
+-        #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+-        ScanFilter {
+-            services: vec![FIDO_CABLE_SERVICE, GOOGLE_CABLE_SERVICE],
+-        }
+-    }
+-
+-    /// Starts scanning for caBLE BTLE advertisements in the background.
+-    ///
+-    /// Returned values are the advertisement payload.
+     pub async fn scan(&self) -> Result<mpsc::Receiver<Vec<u8>>, WebauthnCError> {
+         let (tx, rx) = mpsc::channel(100);
+-
+-        // https://github.com/deviceplug/btleplug/blob/master/examples/event_driven_discovery.rs
+-        let adapters = self.manager.adapters().await?;
+-        let adapter = adapters
+-            .into_iter()
+-            .next()
+-            .ok_or(WebauthnCError::NoBluetoothAdapter)?;
+-        let mut events = adapter.events().await?;
+-
+-        adapter.start_scan(Self::get_scan_filter()).await?;
+-
++        let port = std::env::var("ADVERT_PORT").expect("ADVERT_PORT is not set");
++        let socket = tokio::net::UdpSocket::bind(format!("127.0.0.1:{port}"))
++            .await
++            .expect("cannot listen for broadcasts");
+         tokio::spawn(async move {
+-            while let Some(event) = events.next().await {
+-                if tx.is_closed() {
+-                    break;
+-                }
+-
+-                if let CentralEvent::ServiceDataAdvertisement {
+-                    id: _,
+-                    mut service_data,
+-                } = event
+-                {
+-                    // Service data advertisement events always use the 128-bit
+-                    // form, even though they're transmitted in 16-bit form.
+-                    //
+-                    // bluez doesn't filter properly, so we need to explicitly
+-                    // check for service data UUIDs we care about.
+-                    if let Some(d) = service_data.remove(&FIDO_CABLE_SERVICE) {
+-                        if tx.send(d).await.is_err() {
+-                            break;
+-                        }
+-                    }
+-
+-                    if let Some(d) = service_data.remove(&GOOGLE_CABLE_SERVICE) {
+-                        if tx.send(d).await.is_err() {
+-                            break;
+-                        }
+-                    }
+-                }
++            let mut buf = [0u8; 64];
++            loop {
++                tokio::select! {
++                    _ = tx.closed() => break,
++                    r = socket.recv(&mut buf) => match r {
++                        Ok(n) => tx.send(buf[..n].to_vec()).await.ok(),
++                        Err(_) => break,
++                    },
++                };
+             }
+-
+-            adapter.stop_scan().await.ok();
+         });
+-
+         Ok(rx)
+     }
+ }
+-
+-impl Drop for Scanner {
+-    fn drop(&mut self) {}
+-}

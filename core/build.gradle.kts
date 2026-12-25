@@ -8,9 +8,11 @@ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarg
 
 dependencies {
     implementation(libs.bouncycastle)
+    implementation(libs.okhttp)
     compileOnly(libs.json) // Android provides org.json itself
     testImplementation(libs.json)
     testImplementation(libs.junit)
+    testImplementation(libs.okhttp.mockwebserver)
 }
 
 // Prints the test classpath so interop/run.sh can start the python-fido2 test server.

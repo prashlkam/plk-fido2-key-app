@@ -7,7 +7,7 @@
 3. Install:
 
 ```bash
-~/Android/Sdk/platform-tools/adb install -r dist/fido2-key-1.0.apk
+~/Android/Sdk/platform-tools/adb install -r dist/fido2-key-1.1.apk
 ```
 
 ## Values the cloud registrations need

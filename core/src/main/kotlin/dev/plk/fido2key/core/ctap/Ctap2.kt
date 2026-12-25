@@ -93,7 +93,8 @@ class Ctap2(
         7L to MAX_LIST,
         8L to CREDENTIAL_ID_LENGTH,
         // Computers treat a Bluetooth HID key as a USB one, so "usb" has to be listed for sign-in to find it.
-        9L to listOf("nfc", "usb"),
+        // "hybrid" makes browsers offer the QR code.
+        9L to listOf("hybrid", "nfc", "usb"),
         10L to listOf(mapOf("alg" to ES256, "type" to PUBLIC_KEY)),
     )
 

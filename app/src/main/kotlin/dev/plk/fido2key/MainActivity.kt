@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.KeyguardManager
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -16,6 +17,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import dev.plk.fido2key.core.cloud.Backup
 import dev.plk.fido2key.core.cloud.Backups
 import dev.plk.fido2key.core.ctap.AuthRequest
@@ -57,6 +61,12 @@ class MainActivity : ComponentActivity() {
     private val bluetoothPermissions = arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE)
     private val askPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
         if (granted.values.all { it }) startBluetooth() else message.value = "The Bluetooth key needs the Nearby devices permission."
+    }
+    private val askQrPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        if (granted.values.all { it }) scanQr() else message.value = "QR sign-in needs the Nearby devices permission, to show the computer that this phone is close."
+    }
+    private val askQrEnable = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (it.resultCode == RESULT_OK) scanQr()
     }
     private val askEnable = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { app.bluetooth.start() }
     private val askDiscoverable = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -109,6 +119,7 @@ class MainActivity : ComponentActivity() {
         cancelNfc()
         app.pending.value?.deny()
         app.bluetooth.stop()
+        app.qr.stop()
         super.onStop()
     }
 
@@ -130,6 +141,23 @@ class MainActivity : ComponentActivity() {
     fun makeDiscoverable() = askDiscoverable.launch(
         Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 120),
     )
+
+    // QR sign-in
+
+    /** Everything the sign-in needs is settled before the camera opens, because the code is only valid briefly. */
+    fun scanQr() {
+        if (!hasBluetoothPermission()) return askQrPermissions.launch(bluetoothPermissions)
+        val adapter = getSystemService(BluetoothManager::class.java)?.adapter
+        if (adapter == null) { message.value = "This phone has no Bluetooth, which QR sign-in needs."; return }
+        if (!adapter.isEnabled) return askQrEnable.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+        app.lastResult.value = null
+        val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()
+        GmsBarcodeScanning.getClient(this, options).startScan()
+            .addOnSuccessListener { app.qr.start(it.rawValue.orEmpty()) }
+            .addOnFailureListener {
+                message.value = "The QR scanner couldn't open. It comes with Google Play services and is downloaded on first use, so check the internet connection and try again in a minute."
+            }
+    }
 
     // Authenticate
 

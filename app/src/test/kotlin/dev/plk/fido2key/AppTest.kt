@@ -10,6 +10,7 @@ import dev.plk.fido2key.core.ctap.PromptingAuthorizer
 import dev.plk.fido2key.core.ctap.RequestKind
 import dev.plk.fido2key.core.key.DeviceSlot
 import dev.plk.fido2key.core.key.KeyVault
+import dev.plk.fido2key.core.transport.HybridState
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -80,6 +81,25 @@ class AppTest {
         ui.onNodeWithText("Back").performClick()
         ui.onNodeWithText("Settings").performClick()
         ui.onNodeWithText("Generate key").assertIsNotEnabled()
+    }
+
+    @Test fun wrongQrCodeIsExplained() {
+        installKey()
+        ui.onNodeWithText("Authenticate").performClick()
+        ui.runOnUiThread { app.qr.start("https://example.com") }
+        ui.onNodeWithText("QR sign-in stopped").assertExists()
+        ui.onNodeWithText("Scan QR code").assertIsEnabled()
+    }
+
+    @Test fun qrSignInShowsProgressAndCanBeCancelled() {
+        installKey()
+        ui.onNodeWithText("Authenticate").performClick()
+        ui.runOnUiThread { app.qr.state.value = HybridState.FindingComputer }
+        ui.onNodeWithText("Waiting for the computer", substring = true).assertExists()
+        ui.onNodeWithText("Scan QR code").assertDoesNotExist()
+        ui.onNodeWithText("Cancel QR sign-in").performScrollTo().performClick()
+        ui.onNodeWithText("Scan QR code").assertExists()
+        assertNull(app.qr.state.value)
     }
 
     @Test fun requestShowsTheSiteAndCanBeDenied() {

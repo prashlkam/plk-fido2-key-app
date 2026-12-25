@@ -29,6 +29,8 @@ class App : Application() {
         private set
     lateinit var bluetooth: BluetoothKey
         private set
+    lateinit var qr: QrSignIn
+        private set
 
     val keyState = MutableStateFlow<KeyState>(KeyState.None)
     val pending = MutableStateFlow<PendingRequest?>(null)
@@ -41,6 +43,7 @@ class App : Application() {
         super.onCreate()
         vault = KeyVault(File(filesDir, "key"))
         bluetooth = BluetoothKey(this) { engine(PromptingAuthorizer { pending.value = it }) }
+        qr = QrSignIn(this) { engine(PromptingAuthorizer { pending.value = it }) }
         refresh()
     }
 

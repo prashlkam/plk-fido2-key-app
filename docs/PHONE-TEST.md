@@ -36,14 +36,28 @@ If `fido2-token -L` lists nothing on Linux although the phone is connected, your
 - [ ] Authenticate > Authenticate, confirm, then hold the phone to the reader: register and sign in.
 - [ ] A second request without a new approval is refused.
 
-## 5. Backup and restore, for each cloud
+## 5. QR code
+
+The computer needs Bluetooth on and an internet connection. No pairing. Use Chrome or Edge.
+
+1. At <https://webauthn.io>, register and choose to use a phone or another device, so the browser shows a QR code.
+2. In the app: Authenticate > Scan QR code. The first scan may have to wait for Google Play services to download the scanner.
+
+- [ ] The browser notices the phone within a few seconds, the app shows the site name, and approving registers.
+- [ ] Signing in the same way works.
+- [ ] Deny in the app: the site must report a failure.
+- [ ] Cancel in the browser: the prompt on the phone closes.
+- [ ] With the computer's Bluetooth off, nothing can be approved, and the app says the computer didn't answer.
+- [ ] Repeat on each system you use. Windows and macOS have their own QR dialogs, which weren't tested here.
+
+## 6. Backup and restore, for each cloud
 
 - [ ] Back up reports that the uploaded copy matches.
 - [ ] Create another passkey: the app warns that it isn't backed up.
 - [ ] Uninstall, reinstall, restore: an existing login still works.
 - [ ] A wrong passphrase leaves the current key working.
 
-## 6. Damaged key (debug build only)
+## 7. Damaged key (debug build only)
 
 Use a spare key. This changes one byte, after which authentication must be blocked:
 
